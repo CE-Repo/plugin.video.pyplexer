@@ -52,6 +52,10 @@ def create_gui_item(context, item):
     info_tag = ListItemInfoTag(list_item)
     if not is_folder:
         info_tag.set_info(info_labels)
+        unique_ids = item.extra.get('unique_ids')
+        if unique_ids:
+            default_id = 'tmdb' if 'tmdb' in unique_ids else next(iter(unique_ids))
+            info_tag.set_unique_ids(unique_ids, default_id)
     if (not context.settings.skip_flags() and
             not item.is_folder and
             item.extra.get('type', 'video').lower() == 'video'):
@@ -237,6 +241,13 @@ def _get_properties(context, item):
         item_properties['TotalEpisodes'] = str(item.extra['TotalEpisodes'])
         item_properties['WatchedEpisodes'] = str(item.extra['WatchedEpisodes'])
         item_properties['UnWatchedEpisodes'] = str(item.extra['UnWatchedEpisodes'])
+        total = int(item.extra['TotalEpisodes'] or 0)
+        if total > 0:
+            watched = min(int(item.extra['WatchedEpisodes'] or 0), total)
+            item_properties['WatchedEpisodePercent'] = str(watched * 100 // total)
+        # Kodi's own library hands skins the same property for a show
+        if item.extra.get('TotalSeasons'):
+            item_properties['TotalSeasons'] = str(item.extra['TotalSeasons'])
 
         # Hack to show partial flag for TV shows and seasons
         if item.extra.get('partialTV') == 1:
