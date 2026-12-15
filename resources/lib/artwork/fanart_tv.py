@@ -54,9 +54,13 @@ def is_configured(settings):
 
 
 def listing_url_with_guids(settings, url):
-    """Ask Plex for provider ids in the original listing response."""
-    if (not is_configured(settings) or not str(url).startswith('http') or
-            'includeGuids=' in str(url)):
+    """Ask Plex for provider ids in the original listing response.
+
+    Asked for whether or not external artwork is set up: the ids also go to
+    Kodi as the items' unique ids, which TMDb Helper and the skins read.
+    """
+    del settings
+    if not str(url).startswith('http') or 'includeGuids=' in str(url):
         return url
     separator = '&' if '?' in url else '?'
     return '%s%sincludeGuids=1' % (url, separator)

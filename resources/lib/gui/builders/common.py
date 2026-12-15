@@ -6,6 +6,7 @@ from urllib.parse import quote_plus
 from artwork.fanart_tv import CLEARLOGO_ATTRIBUTE
 from artwork.fanart_tv import POSTER_ATTRIBUTE
 from artwork.fanart_tv import THUMB_ATTRIBUTE
+from artwork.fanart_tv import external_ids
 from artwork.fanart_tv import external_tmdb_backgrounds
 from core.logger import Logger
 from playback.quality import describe_short
@@ -27,6 +28,18 @@ def is_watchlisted(context, data):
     rating_key = guid.rsplit('/', 1)[-1] if guid else ''
     return bool(rating_key and
                 context.plex_network.is_provider_watchlisted(rating_key))
+
+
+def get_unique_ids(data):
+    """Return the TMDb / IMDb / TVDb ids Plex knows for a movie or a show.
+
+    Handed to Kodi as the item's unique ids, so that TMDb Helper (and any
+    skin that asks it) finds the very title instead of guessing it from the
+    name and the year.
+    """
+    if data is None:
+        return {}
+    return {provider: value for provider, value in external_ids(data).items() if value}
 
 
 def get_link_url(server, url, path_data):

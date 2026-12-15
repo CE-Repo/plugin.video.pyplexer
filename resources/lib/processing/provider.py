@@ -21,6 +21,7 @@ from artwork.fanart_tv import POSTER_ATTRIBUTE
 from artwork.fanart_tv import THUMB_ATTRIBUTE
 from artwork.fanart_tv import external_tmdb_backgrounds
 from artwork.fanart_tv import external_id
+from artwork.fanart_tv import external_ids
 from artwork.fanart_tv import is_configured
 from artwork.fanart_tv import prefer_artwork
 from core.common import get_argv
@@ -42,6 +43,15 @@ _CONTENT_TAGS = ('Hub', 'Directory', 'Playlist', 'Video')
 #: several.  Twenty is what the provider hands out per container, so a batch of
 #: that size comes back whole even where the size asked for is ignored.
 SUMMARY_BATCH_SIZE = 20
+
+#: People the metadata names and a listing leaves out
+_CREDIT_TAGS = ('Role', 'Director', 'Writer')
+
+#: Plain details the metadata has and a listing may lack
+_DETAIL_ATTRIBUTES = ('tagline', 'studio', 'contentRating', 'year',
+                      'originallyAvailableAt', 'duration', 'childCount',
+                      'leafCount', 'viewedLeafCount', 'audienceRating',
+                      'rating')
 
 _MEDIATYPES = {
     'movie': 'movie',
@@ -116,9 +126,12 @@ def _attach_summaries(context, base, nodes):
             return True
         if not node.findall('Genre'):
             return True
+        node_type = (node.get('type') or '').lower()
+        # the ids let TMDb Helper find the very title for the skin
+        if node_type in ('movie', 'show') and not external_ids(node):
+            return True
         if not use_external_artwork:
             return False
-        node_type = (node.get('type') or '').lower()
         if node_type not in ('movie', 'show'):
             return False
         if not external_id(node, node_type)[1]:
@@ -168,6 +181,13 @@ def _attach_summaries(context, base, nodes):
         if not node.findall('Genre'):
             for genre in detail.findall('Genre'):
                 node.append(copy.copy(genre))
+        for tag in _CREDIT_TAGS:
+            if not node.findall(tag):
+                for credit in detail.findall(tag):
+                    node.append(copy.copy(credit))
+        for attribute in _DETAIL_ATTRIBUTES:
+            if not node.get(attribute) and detail.get(attribute):
+                node.set(attribute, detail.get(attribute))
         if not node.get('clearLogo') and detail.get('clearLogo'):
             node.set('clearLogo', detail.get('clearLogo'))
         has_clearlogo = any((image.get('type') or '').lower() == 'clearlogo'
@@ -194,6 +214,15 @@ def _build_item(base, token, node, in_watchlist=False, watchlist_ids=None):
 
     info_tag = ListItemInfoTag(list_item, 'video')
     info_tag.set_info(_info_labels(title, node_type, node))
+
+    if node_type in ('movie', 'show'):
+        unique_ids = external_ids(node)
+        if unique_ids:
+            default_id = 'tmdb' if 'tmdb' in unique_ids else next(iter(unique_ids))
+            info_tag.set_unique_ids(unique_ids, default_id)
+
+    if node_type == 'show':
+        _set_show_counts(list_item, node)
 
     media = node.find('Media')
     if media is not None:
@@ -245,6 +274,38 @@ def _build_item(base, token, node, in_watchlist=False, watchlist_ids=None):
     # nothing playable / resolvable
     list_item.setProperty('IsPlayable', 'false')
     return '', list_item, False
+
+
+def _set_show_counts(list_item, node):
+    """Hand a skin a show's size the way Kodi's own library does.
+
+    What was watched goes along only where the provider says so; otherwise a
+    skin is left to find it elsewhere (TMDb Helper, Trakt) rather than be
+    told that nothing was.
+    """
+    seasons = _as_count(node.get('childCount'))
+    episodes = _as_count(node.get('leafCount'))
+    watched = _as_count(node.get('viewedLeafCount'))
+    if seasons:
+        list_item.setProperty('TotalSeasons', str(seasons))
+    if not episodes:
+        return
+    list_item.setProperty('TotalEpisodes', str(episodes))
+    if watched is None:
+        return
+    watched = min(watched, episodes)
+    list_item.setProperty('WatchedEpisodes', str(watched))
+    list_item.setProperty('UnWatchedEpisodes', str(episodes - watched))
+    list_item.setProperty('WatchedEpisodePercent', str(watched * 100 // episodes))
+
+
+def _as_count(value):
+    if value is None:
+        return None
+    try:
+        return max(int(value), 0)
+    except (TypeError, ValueError):
+        return None
 
 
 def _set_watchlist_properties(list_item, node, in_watchlist, watchlist_ids=None):
@@ -300,6 +361,11 @@ def _info_labels(title, node_type, node):
     genres = [genre.get('tag') for genre in node.findall('Genre') if genre.get('tag')]
     if genres:
         info['genre'] = genres
+
+    for tag, key in (('Role', 'cast'), ('Director', 'director'), ('Writer', 'writer')):
+        names = [person.get('tag') for person in node.findall(tag) if person.get('tag')]
+        if names:
+            info[key] = names
 
     return info
 

@@ -13,6 +13,7 @@ from gui.builders.common import get_fanart_images
 from gui.builders.common import get_landscape_image
 from gui.builders.common import get_metadata
 from gui.builders.common import get_thumb_image
+from gui.builders.common import get_unique_ids
 from gui.builders.common import is_watchlisted
 from gui.context_menu import ContextMenu
 from gui.list_item import create_gui_item
@@ -36,10 +37,16 @@ def create_show_item(context, item, library=False):
         'mpaa': item.data.get('contentRating', ''),
         'rating': float(item.data.get('rating', 0)),
         'aired': item.data.get('originallyAvailableAt', ''),
+        'premiered': item.data.get('originallyAvailableAt', ''),
+        'tagline': item.data.get('tagline', ''),
         'cast': metadata['cast'],
         'genre': metadata['genre'],
         'mediatype': 'tvshow'
     }
+
+    year = _as_int(item.data.get('year'))
+    if year:
+        info_labels['year'] = year
 
     prefix_server = (context.params.get('mode') in COMBINED_SECTIONS and
                      context.settings.prefix_server_in_combined())
@@ -56,6 +63,8 @@ def create_show_item(context, item, library=False):
         'UnWatchedEpisodes': int(info_labels['episode']) - _watched,
         'WatchedEpisodes': _watched,
         'TotalEpisodes': info_labels['episode'],
+        'TotalSeasons': _as_int(item.data.get('childCount')),
+        'unique_ids': get_unique_ids(item.data),
         'thumb': get_thumb_image(context, item.server, item.data),
         'fanart_image': fanart_images[0] if fanart_images else '',
         'fanart_images': fanart_images,
@@ -96,6 +105,13 @@ def create_show_item(context, item, library=False):
 
     gui_item = GUIItem(item_url, info_labels, extra_data, context_menu)
     return create_gui_item(context, gui_item)
+
+
+def _as_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _md5_hash(show):
